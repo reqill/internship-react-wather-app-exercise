@@ -82,22 +82,23 @@ export const processOpenMeteoResponse = (
     hourly.interval()
   ).map((t) => new Date((t + utcOffsetSeconds) * 1000));
 
-  const totalHourlyRecords = hourly.variables(0)?.valuesArray()?.length || 0;
-  const maxHourlyToTake = Math.min(totalHourlyRecords, 7 * 24);
+  const maxHourlyToTake = Math.min(hourlyTimes.length, 7 * 24);
 
-  // Build flat hourly entries first (limited to 7*24 or available records)
-  const flatHourly: { dateKey: string; entry: HourlyForecast }[] = hourlyTimes
-    .slice(0, maxHourlyToTake)
-    .map((date, i) => {
-      const pad = (n: number) => String(n).padStart(2, "0");
-      const dateKey = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-        date.getDate()
-      )}`;
+  const hourlyForecasts: HourlyForecast[][] = dailyTimes
+    .slice(0, 7)
+    .map((dayDate) => {
+      const dayStart = dayDate.getTime();
+      const dayEnd = dayStart + 24 * 60 * 60 * 1000;
 
-      return {
-        dateKey,
-        entry: {
-          time: date.toLocaleTimeString("en-US", {
+      return hourlyTimes
+        .slice(0, maxHourlyToTake)
+        .map((hourDate, i) => ({ hourDate, i }))
+        .filter(
+          ({ hourDate }) =>
+            hourDate.getTime() >= dayStart && hourDate.getTime() < dayEnd
+        )
+        .map(({ hourDate, i }) => ({
+          time: hourDate.toLocaleTimeString("en-US", {
             hour: "2-digit",
             hour12: true,
           }),
@@ -105,20 +106,8 @@ export const processOpenMeteoResponse = (
           condition: getWeatherCondition(
             hourly.variables(1)!.valuesArray()?.[i] || 3
           ), // weather_code (1)
-        },
-      };
+        }));
     });
-
-  // Build ordered keys for the days we care about (same slice used for dailyForecast)
-  const dayKeys = dailyTimes.slice(0, 7).map((d) => {
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  });
-
-  // Group hourly entries into lists per day, preserving day order
-  const hourlyForecasts: HourlyForecast[][] = dayKeys.map((k) =>
-    flatHourly.filter((h) => h.dateKey === k).map((h) => h.entry)
-  );
 
   return {
     current: currentData,
